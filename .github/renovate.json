@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "enabledManagers": ["custom.regex"],
+  "dependencyDashboard": { "enabled": false },
+  "customManagers": [
+    {
+      "description": "The probe package in the Dockerfile.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": ["ARG PROBE_VERSION=(?<currentValue>\\S+)"],
+      "depNameTemplate": "prtgmpprobe",
+      "datasourceTemplate": "deb",
+      "registryUrlTemplate": "https://packages.paessler.com/apt?suite=trixie&components=main&binaryArch=amd64"
+    },
+    {
+      "description": "The image tags in the examples: the probe package version without the Debian revision.",
+      "customType": "regex",
+      "managerFilePatterns": [
+        "/^docker-compose[^/]*\\.yml$/",
+        "/^podman/[^/]+\\.container$/"
+      ],
+      "matchStrings": ["multi-platform-probe:v(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "depNameTemplate": "prtgmpprobe",
+      "datasourceTemplate": "deb",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^(?<version>\\d+\\.\\d+\\.\\d+)-\\d+$",
+      "registryUrlTemplate": "https://packages.paessler.com/apt?suite=trixie&components=main&binaryArch=amd64"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchDepNames": ["prtgmpprobe"],
+      "groupName": "probe",
+      "commitMessageTopic": "the probe",
+      "semanticCommits": "enabled",
+      "semanticCommitType": "build",
+      "semanticCommitScope": null
+    }
+  ]
+}

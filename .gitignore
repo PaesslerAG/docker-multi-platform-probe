@@ -1,3 +1,4 @@
-/config/config.yml
-/config/id.txt
 /scripts/
+/packages/*.deb
+probe-identity.key
+.env

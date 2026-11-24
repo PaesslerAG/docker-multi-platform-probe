@@ -29,6 +29,11 @@ jobs:
           [[ "${GITHUB_REF_NAME}" == "v${probe_version%-*}" ]] \
             || { echo "::error::The tag ${GITHUB_REF_NAME} does not name the probe version ${probe_version} of the Dockerfile."; exit 1; }
 
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: linux/arm64,linux/arm/v7
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 

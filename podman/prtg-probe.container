@@ -1,0 +1,17 @@
+# This is a Podman Quadlet unit. Copy it to ~/.config/containers/systemd/
+# and run:
+# systemctl --user daemon-reload && systemctl --user start prtg-probe
+[Unit]
+Description=Multi-Platform Probe for PRTG
+
+[Container]
+Image=docker.io/paessler/multi-platform-probe:v4.3.0
+AddCapability=NET_RAW
+Volume=prtg-probe-config:/etc/paessler/mpprobe:ro
+Volume=prtg-probe-identity:/var/lib/paessler/mpprobe:ro
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

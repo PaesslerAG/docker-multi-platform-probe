@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://packages.paessler.com/apt
+Suites: trixie
+Components: main
+Signed-By: /usr/share/keyrings/paessler-archive-keyring.asc

@@ -32,9 +32,13 @@ RUN apt-get update \
 
 FROM build AS package-apt
 ARG PROBE_VERSION
-ADD --chmod=0644 https://packages.paessler.com/keys/paessler.asc /usr/share/keyrings/paessler-archive-keyring.asc
-ADD --chmod=0644 https://packages.paessler.com/docs/apt-sources/trixie.sources /etc/apt/sources.list.d/paessler.sources
-# apt-get download verifies the package against the signed repository index.
+# The archive key and the apt source of packages.paessler.com, from
+# https://packages.paessler.com/keys/paessler.asc and
+# https://packages.paessler.com/docs/apt-sources/trixie.sources.
+COPY --chmod=0644 apt/paessler.asc /usr/share/keyrings/paessler-archive-keyring.asc
+COPY --chmod=0644 apt/trixie.sources /etc/apt/sources.list.d/paessler.sources
+# apt-get download verifies the package against the repository index, which
+# the archive key signs.
 WORKDIR /tmp
 RUN apt-get update \
     && apt-get download "prtgmpprobe=${PROBE_VERSION}"

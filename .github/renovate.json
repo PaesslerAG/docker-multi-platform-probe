@@ -2,6 +2,9 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "enabledManagers": ["custom.regex"],
   "dependencyDashboard": { "enabled": false },
+  "prBodyNotes": [
+    "GitHub holds the build of this pull request until a maintainer approves it. Select **Approve workflows to run** on the pull request."
+  ],
   "customManagers": [
     {
       "description": "The probe package in the Dockerfile.",

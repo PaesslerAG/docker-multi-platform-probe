@@ -1,20 +1,31 @@
-# See https://docs.github.com/en/actions/publishing-packages/publishing-docker-images
+# Builds the image for every pull request and push to main. Pushes main to the
+# GitHub Container registry, and a published release to it and to Docker Hub.
 
-name: Push to Docker Hub
+name: Build
 
 on:
+  push:
+    branches: ["main"]
+  pull_request:
   release:
     types: [published]
+  # Builds any branch on request. This build does not push the image.
+  workflow_dispatch:
+
+permissions: {}
 
 env:
-  IMAGE_NAME: paessler/multi-platform-probe
+  GHCR_IMAGE: ghcr.io/${{ github.repository }}
+  DOCKER_HUB_IMAGE: paessler/multi-platform-probe
+  PUBLISH: ${{ github.event_name == 'push' || github.event_name == 'release' }}
 
 jobs:
-  build-and-push-image:
-    name: Push to Docker Hub
+  build:
+    name: Build
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      packages: write
       attestations: write
       id-token: write
     steps:
@@ -23,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check that the tag and the examples name the probe version
+      - name: Check that the Git tag and the examples match the probe version
         run: bash .github/check-probe-version.sh
 
       - name: Set up QEMU
@@ -34,7 +45,16 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
+      - name: Log in to the GitHub Container registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Log in to Docker Hub
+        if: github.event_name == 'release'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ secrets.DOCKER_USERNAME }}
@@ -44,7 +64,9 @@ jobs:
         id: meta
         uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         with:
-          images: ${{ env.IMAGE_NAME }}
+          images: |
+            ${{ env.GHCR_IMAGE }}
+            name=${{ env.DOCKER_HUB_IMAGE }},enable=${{ github.event_name == 'release' }}
 
       - name: Build and push Docker image
         id: push
@@ -52,14 +74,23 @@ jobs:
         with:
           context: .
           file: ./Dockerfile
-          push: true
+          push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64,linux/arm/v7
 
-      - name: Generate artifact attestation
+      - name: Attest the build provenance on the GitHub Container registry
+        if: env.PUBLISH == 'true'
         uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
         with:
-          subject-name: docker.io/${{ env.IMAGE_NAME }}
+          subject-name: ${{ env.GHCR_IMAGE }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+      - name: Attest the build provenance on Docker Hub
+        if: github.event_name == 'release'
+        uses: actions/attest-build-provenance@ef244123eb79f2f7a7e75d99086184180e6d0018 # v1.4.4
+        with:
+          subject-name: docker.io/${{ env.DOCKER_HUB_IMAGE }}
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true

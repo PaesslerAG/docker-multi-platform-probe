@@ -1,141 +1,138 @@
 # Containerized Multi-Platform Probe for PRTG
 
-This is the [docker container][dockerhub] of the [Multi-Platform Probe] for Paessler PRTG.
+This is the [Docker container][dockerhub] of the [Multi-Platform Probe] for Paessler PRTG.
 Use this container to install and configure the multi-platform probe to monitor remote systems.
 
 For more information about remote probes and PRTG, see the [PRTG Manual: Remote Probes and Multiple Probes][prtgmanual:probes].
 
   [dockerhub]: https://hub.docker.com/r/paessler/multi-platform-probe
-  [Multi-Platform Probe]: https://helpdesk.paessler.com/en/support/solutions/articles/76000063903
+  [Multi-Platform Probe]: https://www.paessler.com/manuals/prtg-multi-platform-probe
   [prtgmanual:probes]: https://www.paessler.com/manuals/prtg/remote_probes_and_multiple_probes
+  [prtgmanual:scriptv2]: https://www.paessler.com/manuals/prtg/script_v2_sensor
+  [TLS]: https://helpdesk.paessler.com/en/support/solutions/articles/76000045249-how-can-i-use-a-trusted-ssl-certificate-with-the-prtg-web-interface
 
 ## Compatibility and requirements
 
-The multi-platform probe is always backwards compatible with at least three PRTG stable
-releases.
+The multi-platform probe is usually backward compatible with at least three stable PRTG releases.
 For more information on which multi-platform probe versions are compatible with
 which PRTG versions, see the [Knowledge Base](https://helpdesk.paessler.com/en/support/solutions/articles/76000084909).
 
-
 We recommend that you always update to the latest version of PRTG via the Auto-Update feature.
 
-Requires a `NATS server` connection configured in PRTG.
-
- [prtg-96]: https://www.paessler.com/prtg/history/stable#24.2.96.1315
- [manual]: https://manuals.paessler.com/multiplatformprobemanual.pdf
+ℹ️ **Multi-platform probe 4.x** requires [**PRTG 26.4.126**](https://www.paessler.com/prtg/history/stable#26.4.126.1824) or later.
 
 ## How to use the multi-platform probe container
 
-The set up to use this container is a three-part process:
+1. [Configure PRTG](#step-1-configure-prtg)
+2. [Provision the probe](#step-2-provision-the-multi-platform-probe)
+3. [Run the probe](#step-3-run-the-probe)
 
-1. [Configure the NATS server](#configure-the-nats-server)
-2. [Configure PRTG](#configure-prtg)
-3. [Install and use the container](#container-usage)
+### Step 1: Configure PRTG
 
-ℹ️ If you already have a NATS server configured in PRTG, skip to [step 3](#container-usage).
+ℹ️ Before you begin:
+* Make sure that PRTG is set up with a valid [TLS certificate][TLS] that lists the address of the PRTG core server in its Subject Alternative Names (SAN).
+* Port 23563 of the PRTG core server must be reachable over UDP or TCP from where the container runs.
 
-### Configure the NATS server
+1. In **Setup** | **System Administration** | **Probes**, set **Probe Connection IP Addresses** to all addresses or to an address that the container can reach.
+2. Restart the PRTG core server.
 
-Paessler PRTG ships with a NATS server. For the step-by-step instructions on how configure the NATS server for the Multi-Platform Probe, see section **2.1: Configure NATS server connection** in the [Multi-Platform Probe for PRTG][manual] manual.
+### Step 2: Provision the multi-platform probe
 
-ℹ️ If you want to deploy your NATS server on a non-Windows system, see the NATS documentation on their website.
+To run the multi-platform probe for PRTG, you have to provision it first.
 
-### Configure PRTG
-
-For step-by-step instructions on how to configure PRTG, see section **2.3: Configure PRTG connection** in the [Multi-Platform Probe for PRTG][manual] manual.
-
-### Container usage
-
-You can now use containers to set up multi-platform probe instances.
-
-To run the multi-platform probe for PRTG, you have to create a configuration file with at least the following items:
-
-```yaml
-access_key: YOUR_PROBE_ACCESS_KEY
-nats:
-  url: tls://localhost:23561
-  authentication:
-    seed: YOUR_NKEY_SEED
-    pubkey: YOUR_PUBLIC_NKEY
-  tenant: YOUR_TENANT_NAME
-```
-
-You must put the configuration file into the `/config/config.yml` volume of the docker container.
-For all available configuration options, see [config.full-example.yml](./config/config.full-example.yml).
-
-ℹ️ If necessary you can put your custom [CA certificate][TLS] into `/config/certs` and specify it in the `/config/config.yml` as well:
-
-```yaml
-access_key: YOUR_PROBE_ACCESS_KEY
-nats:
-  url: tls://localhost:23561
-  authentication:
-    seed: YOUR_NKEY_SEED
-    pubkey: YOUR_PUBLIC_NKEY
-  tenant: YOUR_TENANT_NAME
-  server_ca: /config/certs/ca.crt
-```
-
-ℹ️ The container also used the `/config` volume to store the [multi-platform probe's GID][GID] and therefore cannot be set as read-only (`:ro`) unless you specify the [multi-platform probe's GID][GID] as an environment variable.
-
-You can also use the `/opt/paessler/share/scripts` volume for the scripts of the [Script v2][prtgmanual:scriptv2] sensor.
-
-#### Generate a configuration file using the built-in wizard
-
-Instead of creating a `config.yaml` configuration file manually, you can use the interactive configuration `config wizard` subcommand of the probe.
-The wizard guides you through all mandatory settings and outputs a configuration file at the specified output path.
-
-##### creating a config using docker compose
-
-The following examples show how to run the `config wizard` interactively to save a config file directly to the mounted `./config/` folder.
+#### Provision with the command line
+The `provision` subcommand writes the configuration and the identity key of the probe into two volumes and prints the access token:
 
 ```sh
-docker compose run --rm prtgmpprobe config --output-path "/config/config.yaml" wizard
+docker run --rm \
+  -v prtg-probe-config:/etc/paessler/mpprobe \
+  -v prtg-probe-identity:/var/lib/paessler/mpprobe \
+  paessler/multi-platform-probe:latest \
+  provision --address prtg.example.com
 ```
 
-or using `docker run` directly:
+For more options, see [Customization](#customization).
+
+#### Provision with the wizard
+Instead of passing the settings to `provision`, you can use the interactive `wizard` subcommand.
+The wizard guides you through all mandatory settings and writes the configuration and the identity key into the volumes.
+
+##### Example: Run the wizard
+
+The following example shows how to run the `wizard` interactively with [docker-compose.yml](docker-compose.yml).
+
+```sh
+docker compose run --rm admin wizard
+```
+
+or using `docker run`:
 
 ```sh
 docker run -it --rm \
-  -v $(pwd)/config:/config \
+  -v prtg-probe-config:/etc/paessler/mpprobe \
+  -v prtg-probe-identity:/var/lib/paessler/mpprobe \
   paessler/multi-platform-probe:latest \
-  config --output-path "/config/config.yaml" wizard
+  wizard
 ```
 
-The container exits after the wizard finishes. The config file is written to the `./config` folder.
+The container exits after the wizard finishes.
 
-[prtgmanual:scriptv2]: https://www.paessler.com/manuals/prtg/script_v2_sensor
-[TLS]: https://kb.paessler.com/en/topic/91877-how-can-i-create-a-tls-certificate
-[GID]: https://www.paessler.com/manuals/prtg/prtg_administration_tool_on_remote_probe_systems#:~:text=GID
+#### Add the access token in PRTG
+Add the access token in PRTG under **Setup** | **System Administration** | **Probes** | **Multi-Platform Probes** | **Access Tokens**.
+
+### Step 3: Run the probe
+
+Start the probe:
 
 ```sh
-docker run -it \
-  --network bridge \
-  -v $(pwd)/scripts:/opt/paessler/share/scripts:ro \
-  -v $(pwd)/config:/config \
-  --cap-add NET_ADMIN \
+docker run -d --name prtg-probe --restart unless-stopped \
+  -v "$(pwd)/scripts:/opt/paessler/share/scripts:ro" \
+  -v prtg-probe-config:/etc/paessler/mpprobe:ro \
+  -v prtg-probe-identity:/var/lib/paessler/mpprobe:ro \
   --cap-add NET_RAW \
   paessler/multi-platform-probe:latest
 ```
 
-You can also use `docker-compose`. There is an example file here: [docker-compose.yml](docker-compose.yml)
+The probe writes the access token to its log on every start: `docker logs prtg-probe`.
 
-### Customization
+With Docker Compose, start the probe from the directory that contains [docker-compose.yml](docker-compose.yml):
 
-The multi-platform probe container supports all safe environment variables which are environment variables which do not contain secrets.
-While the container provides some defaults, we recommend that you change the following environment variables to your liking:
+```sh
+docker compose up -d
+```
 
-| Environment Variable | Description | Default |
-| -- | -- | -- |
-| `PRTGMPPROBE__NAME` | The name of the object shown in PRTG. | `multi-platform-probe@$(hostname)` |
-| `PRTGMPPROBE__ID` | The GID of the multi-platform probe. This must be a valid UUIDv4. The container automatically generates the GID when you create it and stores the GID in the `/config` volume. If you want to ensure that you always get the same UUIDv4, then we recommend that you use `uuidgen(1)` with a unique DNS string for your container, e.g. `uuidgen --namespace @dns --name com.paesslerfans.containers.acme --sha1`. | Randomly generated on the first run. |
+For Podman, find a Quadlet unit in [podman/prtg-probe.container](podman/prtg-probe.container).
+
+## Customization
+
+The `provision` subcommand takes the settings of the probe as options.
+If you run `provision` again, it keeps the identity key and the settings that you do not pass.
+
+| Option | Description |
+| -- | -- |
+| `--name <name>` | Set the name of the probe shown in PRTG. |
+| `--ca-pem "$(cat ca.pem)"` | Trust a custom [CA certificate][TLS] in PEM format. |
+| `--ca-thumbprint <SHA-256>` | Trust the CA that PRTG presents if the thumbprint matches. |
+| `--server-name <name>` | Set the name in the certificate of PRTG if it differs from `--address`. |
+| `--protocol tcp` | Establish the connection over TCP instead of QUIC. |
+| `--force` | Replace the identity key. You need to enter the new access token in PRTG. |
+
+For all available options, run `provision --help`.
+
+To run the container as another user, pass the same `--user <UID>` to `provision` and to the probe.
+
+To see all settings of the configuration file, run `docker run --rm paessler/multi-platform-probe:latest config-template`.
+To keep the configuration in a Compose file instead of a volume, see [docker-compose.inline-config.yml](docker-compose.inline-config.yml).
+
+Put the scripts for the [Script v2][prtgmanual:scriptv2] sensor into the `scripts` directory that you mount at `/opt/paessler/share/scripts`.
 
 ## Feedback and issues
 
-We are thankful for any feedback or ideas on how to improve. If you want to submit feedback or report an issue, please open an issue in our [Issue Tracker].
+We are thankful for any feedback or ideas on how to improve this container. If you want to submit feedback or report an issue, please open an issue in our [Issue Tracker].
 
  [Issue Tracker]: https://github.com/PaesslerAG/docker-multi-platform-probe/issues
 
 ## Licensing
 
 See [LICENSE](./LICENSE) for the full MIT License text.
+The probe in the container is subject to the [Paessler terms](https://www.paessler.com/company/terms).

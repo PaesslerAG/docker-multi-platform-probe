@@ -61,6 +61,8 @@ FROM base
 
 LABEL org.opencontainers.image.authors="info@paessler.com"
 LABEL org.opencontainers.image.vendor="Paessler GmbH"
+# The MIT license covers the files of this repository. The Paessler terms at
+# https://www.paessler.com/company/terms cover the probe.
 LABEL org.opencontainers.image.licenses="MIT"
 
 COPY --from=package /package/opt/paessler /opt/paessler

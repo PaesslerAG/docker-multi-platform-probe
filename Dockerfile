@@ -5,15 +5,15 @@
 ARG PACKAGE_SOURCE=apt
 ARG PROBE_VERSION=4.3.0-1
 
-# python3-minimal runs Script v2 sensor scripts, ca-certificates is the trust
-# store for the TLS connection to PRTG. The directories of the configuration,
-# the identity key and HOME are world-writable with the sticky bit, so that
-# `provision` and the probe work for any UID. The SNMP and Cisco sensors need a
-# writable HOME.
+# python3 runs Script v2 sensor scripts; python3-minimal lacks modules such as
+# shlex, urllib and xml. ca-certificates is the trust store for the TLS
+# connection to PRTG. The directories of the configuration, the identity key
+# and HOME are world-writable with the sticky bit, so that `provision` and the
+# probe work for any UID. The SNMP and Cisco sensors need a writable HOME.
 FROM docker.io/library/debian:13-slim AS base
 ARG DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
-    && apt-get -y install --no-install-recommends ca-certificates python3-minimal \
+    && apt-get -y install --no-install-recommends ca-certificates python3 \
     && rm --recursive --force /var/lib/apt/lists/* \
     && groupadd --gid 23563 paessler_mpprobe \
     && useradd --uid 23563 --gid 23563 --no-create-home --home-dir /var/cache/paessler/mpprobe \

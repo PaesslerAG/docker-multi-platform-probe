@@ -1,4 +1,3 @@
 /scripts/
-/packages/*.deb
 probe-identity.key
 .env

@@ -1,17 +1,10 @@
-# PRTG Multi-Platform Probe.
-
-# Where the probe package comes from: "apt" downloads PROBE_VERSION from
-# packages.paessler.com, "local" takes packages/prtgmpprobe_*.deb.
-ARG PACKAGE_SOURCE=apt
+# PROBE_VERSION is the version of the probe package on packages.paessler.com.
 ARG PROBE_VERSION=4.3.0-1
 
-# python3 runs Script v2 sensor scripts; python3-minimal lacks modules such as
-# shlex, urllib and xml. ca-certificates is the trust store for the TLS
-# connection to PRTG. The directories of the configuration, the identity key
-# and HOME are world-writable with the sticky bit, so that `provision` and the
-# probe work for any UID. The SNMP and Cisco sensors need a writable HOME.
 FROM docker.io/library/debian:13-slim AS base
 ARG DEBIAN_FRONTEND=noninteractive
+# Every UID can write to the three directories. This lets the container run
+# with any --user.
 RUN apt-get update \
     && apt-get -y install --no-install-recommends ca-certificates python3 \
     && rm --recursive --force /var/lib/apt/lists/* \
@@ -24,39 +17,26 @@ RUN apt-get update \
         /var/cache/paessler/mpprobe \
     && ln --symbolic /opt/paessler/mpprobe/prtgmpprobe /opt/paessler/mpprobe/probe-admin-tool /usr/bin/
 
-# setcap for the package stage.
-FROM base AS build
+FROM base AS package
 ARG DEBIAN_FRONTEND=noninteractive
-RUN apt-get update \
-    && apt-get -y install --no-install-recommends libcap2-bin
-
-FROM build AS package-apt
 ARG PROBE_VERSION
-# The archive key and the apt source of packages.paessler.com, from
+# These two files are copies of
 # https://packages.paessler.com/keys/paessler.asc and
 # https://packages.paessler.com/docs/apt-sources/trixie.sources.
 COPY --chmod=0644 apt/paessler.asc /usr/share/keyrings/paessler-archive-keyring.asc
 COPY --chmod=0644 apt/trixie.sources /etc/apt/sources.list.d/paessler.sources
-# apt-get download verifies the package against the repository index, which
-# the archive key signs.
 WORKDIR /tmp
+# libcap2-bin provides setcap.
+# The prtgmpprobe package expects systemd, so the build only extracts it. The
+# final stage copies the parts that the probe needs in a container.
+# Ping sensors open raw sockets, so setcap adds CAP_NET_RAW to the probe binary.
 RUN apt-get update \
-    && apt-get download "prtgmpprobe=${PROBE_VERSION}"
-
-FROM build AS package-local
-COPY packages/prtgmpprobe_*.deb /tmp/
-
-# Unpack the probe package without its maintainer scripts, which set up a
-# systemd host. The ICMP monitoring module opens raw sockets, which need
-# CAP_NET_RAW.
-FROM package-${PACKAGE_SOURCE} AS package
-RUN deb_arch="$(dpkg --print-architecture)" \
-    && dpkg-deb --extract /tmp/prtgmpprobe_*_"${deb_arch}".deb /package \
+    && apt-get -y install --no-install-recommends libcap2-bin \
+    && apt-get download "prtgmpprobe=${PROBE_VERSION}" \
+    && dpkg-deb --extract prtgmpprobe_*.deb /package \
     && install --directory /package/opt/paessler/share/scripts \
     && setcap cap_net_raw+ep /package/opt/paessler/mpprobe/prtgmpprobe
 
-# The runtime image. It never switches users: the runtime may choose another
-# UID (--user).
 FROM base
 
 LABEL org.opencontainers.image.authors="info@paessler.com"
@@ -68,8 +48,11 @@ LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=package /package/opt/paessler /opt/paessler
 COPY --chmod=0555 run-prtgmpprobe.sh /run-prtgmpprobe.sh
 
+# The SNMP and Cisco sensors write to HOME.
 ENV HOME=/var/cache/paessler/mpprobe
 
+# The container runs as this user by default. To use another UID, pass the
+# same --user to provision and to the probe.
 USER 23563:23563
 
 ENTRYPOINT [ "/run-prtgmpprobe.sh" ]

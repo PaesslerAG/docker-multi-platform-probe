@@ -67,17 +67,26 @@ jobs:
           images: |
             ${{ env.GHCR_IMAGE }}
             name=${{ env.DOCKER_HUB_IMAGE }},enable=${{ github.event_name == 'release' }}
+          # The action sets this label to the time of the build by default.
+          # The commit date keeps the image the same when the build runs again.
+          labels: |
+            org.opencontainers.image.created={{commit_date 'YYYY-MM-DDTHH:mm:ss[Z]'}}
 
       - name: Build and push Docker image
         id: push
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
-          context: .
-          file: ./Dockerfile
           push: ${{ env.PUBLISH == 'true' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64,linux/arm64,linux/arm/v7
+          # These two settings give every file and the image itself the date
+          # of the commit. Two builds of one commit then produce the same
+          # image for each platform. "context" works because the step has no
+          # "context" input and therefore builds from the Git repository.
+          build-args: |
+            SOURCE_DATE_EPOCH=context
+          outputs: type=image,rewrite-timestamp=true
 
       - name: Attest the build provenance on the GitHub Container registry
         if: env.PUBLISH == 'true'

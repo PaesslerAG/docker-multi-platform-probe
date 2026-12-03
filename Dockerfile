@@ -1,13 +1,31 @@
 # PROBE_VERSION is the version of the probe package on packages.paessler.com.
 ARG PROBE_VERSION=4.3.0-1
 
-FROM docker.io/library/debian:13-slim AS base
+# The digest pins the base image, so every build starts from the same files.
+FROM docker.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS debian
+
+FROM debian AS base
 ARG DEBIAN_FRONTEND=noninteractive
+# useradd takes the password change date in /etc/shadow from this variable.
+ARG SOURCE_DATE_EPOCH
+# The apt sources of the base image name the Debian snapshot that the image
+# was built from, in a comment line above each URIs line. The sed command
+# removes the URIs lines and turns the comment lines into URIs lines. apt then
+# installs from that snapshot, so every build gets the same package versions.
+# Snapshots are older than apt accepts by default, hence Check-Valid-Until.
+# The logs and the ldconfig cache differ between two builds, so the build
+# removes them.
 # Every UID can write to the three directories. This lets the container run
 # with any --user.
-RUN apt-get update \
+RUN sed --in-place \
+        --expression '/^URIs:/d' \
+        --expression 's/^# http:/URIs: http:/' \
+        --expression '/^Suites:/a Check-Valid-Until: no' \
+        /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
     && apt-get -y install --no-install-recommends ca-certificates python3 \
     && rm --recursive --force /var/lib/apt/lists/* \
+        /var/log/apt/history.log /var/log/apt/term.log /var/log/dpkg.log /var/cache/ldconfig/aux-cache \
     && groupadd --gid 23563 paessler_mpprobe \
     && useradd --uid 23563 --gid 23563 --no-create-home --home-dir /var/cache/paessler/mpprobe \
         --shell /usr/sbin/nologin paessler_mpprobe \
@@ -50,6 +68,8 @@ LABEL org.opencontainers.image.vendor="Paessler GmbH"
 # https://www.paessler.com/company/terms cover the probe.
 LABEL org.opencontainers.image.licenses="MIT"
 
+# The image ships the sources file of the base image, not the snapshot.
+COPY --from=debian /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list.d/debian.sources
 COPY --from=package /package/opt/paessler /opt/paessler
 COPY --chmod=0555 run-prtgmpprobe.sh /run-prtgmpprobe.sh
 

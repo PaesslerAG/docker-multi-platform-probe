@@ -93,6 +93,8 @@ docker run -d --name prtg-probe --restart unless-stopped \
   paessler/multi-platform-probe:latest
 ```
 
+Ping sensors need the `NET_RAW` capability. Without it, the probe starts and the Ping sensors show an error.
+
 The probe writes the access token to its log on every start: `docker logs prtg-probe`.
 
 With Docker Compose, start the probe from the directory that contains [docker-compose.yml](docker-compose.yml):

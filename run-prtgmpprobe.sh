@@ -1,11 +1,10 @@
 #!/bin/bash
-# Entrypoint for the PRTG Multi-Platform Probe container.
-#
-# probe-admin-tool commands run the admin tool; anything else starts the probe.
-# Both use the well-known locations of the configuration and the identity key.
+# This is the entrypoint of the container. It passes admin commands such as
+# provision or wizard to probe-admin-tool. Everything else starts the probe.
 set -eu
 
 readonly PROBE_DIR=/opt/paessler/mpprobe
+readonly CAP_NET_RAW_BIT=13
 
 main() {
   case "${1-}" in
@@ -18,21 +17,22 @@ main() {
       ;;
   esac
 
-  # The probe binary carries the file capability CAP_NET_RAW (bit 13) for the
-  # raw ICMP sockets of the ping sensors. Without it in the bounding set, the
-  # kernel refuses to execute the binary. With no_new_privs, the binary runs
-  # without it.
-  local status bounding_set
-  status="$(< /proc/self/status)"
-  bounding_set="${status#*$'\nCapBnd:\t'}"
-  if (( (16#${bounding_set%%$'\n'*} >> 13 & 1) == 0 )); then
-    echo >&2 "Error: the probe needs the NET_RAW capability. Add it: --cap-add NET_RAW (podman does not grant it by default)."
-    exit 126
+  # The probe binary carries the NET_RAW capability for the Ping sensors. The
+  # kernel refuses to start it in a container that lacks NET_RAW. The copy
+  # has no capability, so the probe still starts and only the Ping sensors
+  # fail.
+  # The CapBnd line of the status file lists the capabilities that the
+  # container can use, as a hexadecimal bit mask.
+  # When the checks fail we start the copy without NET_RAW.
+  local process_status=''
+  if [[ -r /proc/self/status ]]; then
+    process_status="$(< /proc/self/status)"
   fi
-  if [[ "${status}" == *$'\nNoNewPrivs:\t1\n'* ]]; then
-    echo >&2 "Warning: the container runs with no_new_privs (--security-opt no-new-privileges), so the probe does not get NET_RAW and ping sensors will fail."
+  if [[ "${process_status}" =~ $'\nCapBnd:\t'([0-9a-f]+) ]] \
+      && (( 16#${BASH_REMATCH[1]} >> CAP_NET_RAW_BIT & 1 )); then
+    exec "${PROBE_DIR}/prtgmpprobe" "$@"
   fi
-  exec "${PROBE_DIR}/prtgmpprobe" "$@"
+  exec "${PROBE_DIR}/prtgmpprobe-without-net-raw" "$@"
 }
 
 main "$@"

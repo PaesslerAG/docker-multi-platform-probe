@@ -30,11 +30,16 @@ WORKDIR /tmp
 # The prtgmpprobe package expects systemd, so the build only extracts it. The
 # final stage copies the parts that the probe needs in a container.
 # Ping sensors open raw sockets, so setcap adds CAP_NET_RAW to the probe binary.
+# The kernel refuses to start that binary in a container without NET_RAW. For
+# that case, the build keeps a copy of the binary without CAP_NET_RAW, and the
+# entrypoint starts the copy.
 RUN apt-get update \
     && apt-get -y install --no-install-recommends libcap2-bin \
     && apt-get download "prtgmpprobe=${PROBE_VERSION}" \
     && dpkg-deb --extract prtgmpprobe_*.deb /package \
     && install --directory /package/opt/paessler/share/scripts \
+    && cp /package/opt/paessler/mpprobe/prtgmpprobe \
+        /package/opt/paessler/mpprobe/prtgmpprobe-without-net-raw \
     && setcap cap_net_raw+ep /package/opt/paessler/mpprobe/prtgmpprobe
 
 FROM base

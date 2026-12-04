@@ -1,0 +1,53 @@
+# This file keeps the probe configuration inline instead of in a volume.
+# Set the id and the address under "configs" at the end of this file.
+# The id must be a UUID.
+# Create the identity key:
+#   docker compose -f docker-compose.inline-config.yml run --rm admin identity rotate-key
+# The command prints the access token needed to onboard the probe in PRTG.
+# Start the probe:
+#   docker compose -f docker-compose.inline-config.yml up -d
+services:
+  # The admin service runs one-off commands of probe-admin-tool. It reads the
+  # id from the inline configuration.
+  admin:
+    image: paessler/multi-platform-probe:v4.3.0
+    profiles:
+      - admin
+    entrypoint:
+      - /opt/paessler/mpprobe/probe-admin-tool
+    configs:
+      - source: prtg-probe
+        target: /etc/paessler/mpprobe/prtg-probe.toml
+    volumes:
+      - identity:/var/lib/paessler/mpprobe
+
+  prtgmpprobe:
+    image: paessler/multi-platform-probe:v4.3.0
+    restart: unless-stopped
+    cap_add:
+      - NET_RAW
+    configs:
+      - source: prtg-probe
+        target: /etc/paessler/mpprobe/prtg-probe.toml
+    volumes:
+      - identity:/var/lib/paessler/mpprobe:ro
+      - ./scripts:/opt/paessler/share/scripts:ro
+
+configs:
+  # All settings: docker run --rm paessler/multi-platform-probe:v4.3.0 config-template
+  prtg-probe:
+    content: |
+      id = "00000000-0000-0000-0000-000000000000"
+
+      [transport]
+      address = "prtg.example.com"
+      # To trust a private CA, paste its certificate here.
+      # ca_pem = '''
+      # -----BEGIN CERTIFICATE-----
+      # ...
+      # -----END CERTIFICATE-----
+      # '''
+
+volumes:
+  identity:
+    name: prtg-probe-identity

@@ -1,17 +1,31 @@
-version: "2.4"
-
+# docker compose run --rm admin provision --address prtg.example.com
+# docker compose up -d
 services:
-  prtgmpprobe:
-    build: .
-    image: paessler/multi-platform-probe:latest
-    restart: unless-stopped
-
-    network_mode: "bridge"
-
+  # The admin service runs one-off commands of probe-admin-tool.
+  # Example: docker compose run --rm admin wizard
+  # All commands: docker compose run --rm admin help
+  admin:
+    image: paessler/multi-platform-probe:v4.3.0
+    profiles:
+      - admin
+    entrypoint:
+      - /opt/paessler/mpprobe/probe-admin-tool
     volumes:
-      - ./scripts:/opt/paessler/share/scripts:ro
-      - ./config:/config
+      - config:/etc/paessler/mpprobe
+      - identity:/var/lib/paessler/mpprobe
 
+  prtgmpprobe:
+    image: paessler/multi-platform-probe:v4.3.0
+    restart: unless-stopped
     cap_add:
-      - NET_ADMIN # for gosu and icmp
-      - NET_RAW   # for icmp
+      - NET_RAW
+    volumes:
+      - config:/etc/paessler/mpprobe:ro
+      - identity:/var/lib/paessler/mpprobe:ro
+      - ./scripts:/opt/paessler/share/scripts:ro
+
+volumes:
+  config:
+    name: prtg-probe-config
+  identity:
+    name: prtg-probe-identity

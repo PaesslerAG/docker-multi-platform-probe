@@ -2,7 +2,7 @@
 ARG PROBE_VERSION=4.3.0-1
 
 # The digest pins the base image, so every build starts from the same files.
-FROM docker.io/library/debian:13-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 AS debian
+FROM docker.io/library/debian:13-slim@sha256:353279db7fe205451ab3aaf24621c31ce51c344b72fc8a1e9e8003dc03833747 AS debian
 
 FROM debian AS base
 ARG DEBIAN_FRONTEND=noninteractive
